@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "SyncedMusicProfile": {
+      "title": "SyncedMusicProfile",
+      "description": "User-owned Smart DJ configuration and scoring weights synced optionally from Room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "defaultProviderId": { "type": "string", "description": "Selected default music provider ID." },
+        "autoMusicEnabled": { "type": "boolean" },
+        "weatherRecEnabled": { "type": "boolean" },
+        "timeRecEnabled": { "type": "boolean" },
+        "moodDetectionEnabled": { "type": "boolean" },
+        "learningEnabled": { "type": "boolean" },
+        "personalizationEnabled": { "type": "boolean" },
+        "bluetoothAutoPlay": { "type": "boolean" },
+        "allowAutoPlaylistSwitch": { "type": "boolean" },
+        "initialVolumePercent": { "type": "integer" },
+        "weightPreference": { "type": "integer" },
+        "weightMood": { "type": "integer" },
+        "weightTime": { "type": "integer" },
+        "weightWeather": { "type": "integer" },
+        "manualLocationName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "defaultProviderId",
+        "autoMusicEnabled",
+        "weatherRecEnabled",
+        "timeRecEnabled",
+        "moodDetectionEnabled",
+        "learningEnabled",
+        "personalizationEnabled",
+        "bluetoothAutoPlay",
+        "allowAutoPlaylistSwitch",
+        "initialVolumePercent",
+        "weightPreference",
+        "weightMood",
+        "weightTime",
+        "weightWeather",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedGenrePreference": {
+      "title": "SyncedGenrePreference",
+      "description": "Learned genre affinity score synced optionally per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "genre": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "affinityScore": { "type": "number" },
+        "playCount": { "type": "integer" },
+        "skipCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "genre",
+        "timeSlot",
+        "affinityScore",
+        "playCount",
+        "skipCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedPlaylistPreference": {
+      "title": "SyncedPlaylistPreference",
+      "description": "User favorite playlist synced optionally for Smart DJ.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "providerId": { "type": "string" },
+        "deepLinkUri": { "type": "string" },
+        "genre": { "type": "string" },
+        "mood": { "type": "string" },
+        "playCount": { "type": "integer" },
+        "favorite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "providerId",
+        "genre",
+        "mood",
+        "playCount",
+        "favorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedListeningHistory": {
+      "title": "SyncedListeningHistory",
+      "description": "Playback and skip history entry synced optionally per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "trackTitle": { "type": "string" },
+        "artist": { "type": "string" },
+        "genre": { "type": "string" },
+        "mood": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "weatherCondition": { "type": "string" },
+        "providerId": { "type": "string" },
+        "skipped": { "type": "boolean" },
+        "playedAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "trackTitle",
+        "artist",
+        "genre",
+        "mood",
+        "timeSlot",
+        "weatherCondition",
+        "providerId",
+        "skipped",
+        "playedAtEpochMs",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/musicSync/{profileId}": {
+      "schema": { "$ref": "#/entities/SyncedMusicProfile" },
+      "description": "User-scoped Smart DJ settings and decision weights."
+    },
+    "/users/{userId}/genrePrefs/{genreId}": {
+      "schema": { "$ref": "#/entities/SyncedGenrePreference" },
+      "description": "User-scoped learned genre affinity entries."
+    },
+    "/users/{userId}/playlistPrefs/{playlistId}": {
+      "schema": { "$ref": "#/entities/SyncedPlaylistPreference" },
+      "description": "User-scoped saved playlists for Smart DJ."
+    },
+    "/users/{userId}/listeningHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/SyncedListeningHistory" },
+      "description": "User-scoped playback history logs."
+    }
+  }
+}

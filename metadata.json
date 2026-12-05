@@ -1,0 +1,6 @@
+{
+  "name": "Monyet AI",
+  "description": "Smart music recommendation and playback assistant powered by time of day, mood detection, weather conditions, and adaptive user preferences.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

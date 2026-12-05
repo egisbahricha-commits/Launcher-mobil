@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Monyet AI</string>
+    <string name="media_listener_service_name">Monyet AI Media Session Bridge</string>
+    <string name="wake_word">Hey Monyet</string>
+    <string name="assistant_title">MONYET AI</string>
+    <string name="smart_dj_title">MONYET AI SMART DJ</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="cd_monyet_avatar">Avatar asisten Monyet AI</string>
+    <string name="cd_cockpit_bg">Latar belakang dasbor otomotif</string>
+    <string name="cd_mic_button">Tombol mikrofon Hey Monyet</string>
+    <string name="cd_play_pause">Putar atau jeda musik</string>
+    <string name="cd_next_track">Lagu berikutnya</string>
+    <string name="cd_prev_track">Lagu sebelumnya</string>
+    <string name="wake_word_service_channel">MONYET AI Wake Word</string>
+    <string name="wake_word_service_title">MONYET AI Always Ready ("Hey Monyet")</string>
+    <string name="wake_word_service_body">Deteksi lokal aktif dalam mode berkendara. Tidak mengirim audio terus-menerus ke cloud. Ketuk untuk membuka atau matikan.</string>
+    <string name="always_ready_title">Mode Always Ready ("Hey Monyet")</string>
+    <string name="push_to_talk_label">Push-to-Talk</string>
+    <string name="update_channel_name">Pembaruan DRIVE AI</string>
+    <string name="update_download_complete_title">APK DRIVE AI Siap Diinstal</string>
+    <string name="update_download_complete_body">Unduhan dan verifikasi SHA-256 selesai. Ketuk untuk membuka installer Android.</string>
+</resources>

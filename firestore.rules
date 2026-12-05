@@ -1,0 +1,199 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMusicProfile(data, userId) {
+      return data.userId == userId &&
+        data.defaultProviderId is string && data.defaultProviderId.size() >= 1 && data.defaultProviderId.size() <= 64 &&
+        data.autoMusicEnabled is bool &&
+        data.weatherRecEnabled is bool &&
+        data.timeRecEnabled is bool &&
+        data.moodDetectionEnabled is bool &&
+        data.learningEnabled is bool &&
+        data.personalizationEnabled is bool &&
+        data.bluetoothAutoPlay is bool &&
+        data.allowAutoPlaylistSwitch is bool &&
+        data.initialVolumePercent is int && data.initialVolumePercent >= 0 && data.initialVolumePercent <= 100 &&
+        data.weightPreference is int && data.weightPreference >= 0 && data.weightPreference <= 100 &&
+        data.weightMood is int && data.weightMood >= 0 && data.weightMood <= 100 &&
+        data.weightTime is int && data.weightTime >= 0 && data.weightTime <= 100 &&
+        data.weightWeather is int && data.weightWeather >= 0 && data.weightWeather <= 100 &&
+        (!('manualLocationName' in data) || (data.manualLocationName is string && data.manualLocationName.size() <= 120));
+    }
+
+    function isValidGenrePref(data, userId) {
+      return data.userId == userId &&
+        data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 64 &&
+        data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 32 &&
+        (data.affinityScore is int || data.affinityScore is float) &&
+        data.affinityScore >= 0 && data.affinityScore <= 1000 &&
+        data.playCount is int && data.playCount >= 0 && data.playCount <= 1000000 &&
+        data.skipCount is int && data.skipCount >= 0 && data.skipCount <= 1000000;
+    }
+
+    function isValidPlaylistPref(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.providerId is string && data.providerId.size() >= 1 && data.providerId.size() <= 64 &&
+        (!('deepLinkUri' in data) || (data.deepLinkUri is string && data.deepLinkUri.size() <= 512)) &&
+        data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 64 &&
+        data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 64 &&
+        data.playCount is int && data.playCount >= 0 && data.playCount <= 1000000 &&
+        data.favorite is bool;
+    }
+
+    function isValidListeningHistory(data, userId) {
+      return data.userId == userId &&
+        data.trackTitle is string && data.trackTitle.size() >= 1 && data.trackTitle.size() <= 160 &&
+        data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 120 &&
+        data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 64 &&
+        data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 64 &&
+        data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 32 &&
+        data.weatherCondition is string && data.weatherCondition.size() >= 1 && data.weatherCondition.size() <= 32 &&
+        data.providerId is string && data.providerId.size() >= 1 && data.providerId.size() <= 64 &&
+        data.skipped is bool &&
+        data.playedAtEpochMs is int && data.playedAtEpochMs > 0;
+    }
+
+    match /users/{userId}/musicSync/{profileId} {
+      allow get: if isOwner(userId) && isValidId(profileId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(profileId) &&
+        incoming().keys().hasAll([
+          'userId', 'defaultProviderId', 'autoMusicEnabled', 'weatherRecEnabled',
+          'timeRecEnabled', 'moodDetectionEnabled', 'learningEnabled', 'personalizationEnabled',
+          'bluetoothAutoPlay', 'allowAutoPlaylistSwitch', 'initialVolumePercent',
+          'weightPreference', 'weightMood', 'weightTime', 'weightWeather',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'defaultProviderId', 'autoMusicEnabled', 'weatherRecEnabled',
+          'timeRecEnabled', 'moodDetectionEnabled', 'learningEnabled', 'personalizationEnabled',
+          'bluetoothAutoPlay', 'allowAutoPlaylistSwitch', 'initialVolumePercent',
+          'weightPreference', 'weightMood', 'weightTime', 'weightWeather',
+          'manualLocationName', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidMusicProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(profileId) &&
+        isValidMusicProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'defaultProviderId', 'autoMusicEnabled', 'weatherRecEnabled',
+          'timeRecEnabled', 'moodDetectionEnabled', 'learningEnabled', 'personalizationEnabled',
+          'bluetoothAutoPlay', 'allowAutoPlaylistSwitch', 'initialVolumePercent',
+          'weightPreference', 'weightMood', 'weightTime', 'weightWeather',
+          'manualLocationName', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(profileId);
+    }
+
+    match /users/{userId}/genrePrefs/{genreId} {
+      allow get: if isOwner(userId) && isValidId(genreId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(genreId) &&
+        incoming().keys().hasAll([
+          'userId', 'genre', 'timeSlot', 'affinityScore', 'playCount', 'skipCount', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'genre', 'timeSlot', 'affinityScore', 'playCount', 'skipCount', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidGenrePref(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(genreId) &&
+        isValidGenrePref(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'genre', 'timeSlot', 'affinityScore', 'playCount', 'skipCount', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(genreId);
+    }
+
+    match /users/{userId}/playlistPrefs/{playlistId} {
+      allow get: if isOwner(userId) && isValidId(playlistId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(playlistId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'providerId', 'genre', 'mood', 'playCount', 'favorite', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'providerId', 'deepLinkUri', 'genre', 'mood', 'playCount', 'favorite', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidPlaylistPref(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(playlistId) &&
+        isValidPlaylistPref(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'providerId', 'deepLinkUri', 'genre', 'mood', 'playCount', 'favorite', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(playlistId);
+    }
+
+    match /users/{userId}/listeningHistory/{entryId} {
+      allow get: if isOwner(userId) && isValidId(entryId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(entryId) &&
+        incoming().keys().hasAll([
+          'userId', 'trackTitle', 'artist', 'genre', 'mood', 'timeSlot', 'weatherCondition',
+          'providerId', 'skipped', 'playedAtEpochMs', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'trackTitle', 'artist', 'genre', 'mood', 'timeSlot', 'weatherCondition',
+          'providerId', 'skipped', 'playedAtEpochMs', 'createdAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        isValidListeningHistory(incoming(), userId);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(entryId);
+    }
+  }
+}

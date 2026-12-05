@@ -1,0 +1,194 @@
+name: DRIVE AI Android Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'SemVer (contoh: 1.0.0 atau 1.1.0-beta.1)'
+        required: true
+        type: string
+      channel:
+        description: 'Saluran rilis (STABLE atau BETA)'
+        required: true
+        default: 'STABLE'
+        type: choice
+        options:
+          - STABLE
+          - BETA
+      release_notes:
+        description: 'Ringkasan fitur baru & perbaikan bug'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_release:
+    name: Build, Test, Sign & Publish DRIVE AI APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout source code
+        uses: actions/checkout@v4
+
+      - name: 2. Siapkan Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 3. Siapkan Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 4. Siapkan Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 5. Hitung Versi SemVer & Version Code
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW_VER="${{ inputs.version_name }}"
+            CHANNEL="${{ inputs.channel }}"
+          else
+            RAW_VER="${GITHUB_REF_NAME}"
+            if [[ "$RAW_VER" == *"-beta"* || "$RAW_VER" == *"-alpha"* || "$RAW_VER" == *"-rc"* ]]; then
+              CHANNEL="BETA"
+            else
+              CHANNEL="STABLE"
+            fi
+          fi
+
+          CLEAN_VER="${RAW_VER#v}"
+          BASE_SEMVER="${CLEAN_VER%%-*}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_SEMVER"
+          MAJOR=${MAJOR:-1}
+          MINOR=${MINOR:-0}
+          PATCH=${PATCH:-0}
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          if [ "$VERSION_CODE" -lt 1 ]; then
+            VERSION_CODE=1
+          fi
+
+          if [ "$CHANNEL" = "BETA" ]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          RELEASE_DATE=$(date -u +"%Y-%m-%d")
+          TAG_NAME="v${CLEAN_VER}"
+          APK_FILENAME="DRIVE-AI-v${CLEAN_VER}.apk"
+
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "release_date=${RELEASE_DATE}" >> "$GITHUB_OUTPUT"
+          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
+
+      - name: 6. Siapkan Keystore Signing dari GitHub Secrets
+        id: keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::GitHub Secrets ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, dan ANDROID_KEY_PASSWORD wajib diisi agar APK release bertanda tangan konsisten."
+            exit 1
+          fi
+          KEYSTORE_FILE="${{ runner.temp }}/drive-ai-upload.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          echo "keystore_path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: 7. Pemeriksaan Kompilasi Kotlin & Unit Test
+        run: |
+          chmod +x ./gradlew
+          ./gradlew compileDebugKotlin
+          ./gradlew testDebugUnitTest --tests "com.example.Monyet*" --tests "com.example.ExampleUnitTest"
+
+      - name: 8. Bangun Release APK Bertanda Tangan & Hitung SHA-256
+        id: package_apk
+        env:
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          ./gradlew assembleRelease \
+            -PreleaseVersionName="${{ steps.version.outputs.version_name }}" \
+            -PreleaseVersionCode="${{ steps.version.outputs.version_code }}"
+
+          mkdir -p build_release
+          SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$SOURCE_APK" ]; then
+            echo "::error::APK release tidak ditemukan di $SOURCE_APK"
+            exit 1
+          fi
+
+          TARGET_APK="build_release/${{ steps.version.outputs.apk_filename }}"
+          cp "$SOURCE_APK" "$TARGET_APK"
+          (cd build_release && sha256sum "${{ steps.version.outputs.apk_filename }}" > "${{ steps.version.outputs.apk_filename }}.sha256")
+          SHA256_VALUE=$(awk '{print $1}' "build_release/${{ steps.version.outputs.apk_filename }}.sha256")
+          APK_BYTES=$(wc -c < "$TARGET_APK")
+
+          echo "sha256=${SHA256_VALUE}" >> "$GITHUB_OUTPUT"
+          echo "apk_bytes=${APK_BYTES}" >> "$GITHUB_OUTPUT"
+
+          cat <<EOF > build_release/RELEASE_NOTES.md
+          ## DRIVE AI ${{ steps.version.outputs.tag_name }} (${{ steps.version.outputs.channel }})
+
+          - **Nama Versi:** DRIVE AI ${{ steps.version.outputs.tag_name }}
+          - **Version Name:** ${{ steps.version.outputs.version_name }}
+          - **Version Code:** ${{ steps.version.outputs.version_code }}
+          - **Tanggal Rilis:** ${{ steps.version.outputs.release_date }}
+          - **Saluran:** ${{ steps.version.outputs.channel }}
+          - **Kompatibilitas Android:** Android 7.0+ (API 24 – API 36)
+          - **File APK:** ${{ steps.version.outputs.apk_filename }}
+          - **SHA-256:** \`${SHA256_VALUE}\`
+
+          ### Fitur Baru & Perubahan
+          ${{ inputs.release_notes != '' && inputs.release_notes || '- Smart Car Automation V5, MONYET AI Wake Word "Hey Monyet", Smart DJ V5, Navigation Center, serta Download Center GitHub Releases dengan verifikasi SHA-256.' }}
+
+          ### Catatan Keamanan & Pembaruan
+          - APK diverifikasi otomatis menggunakan checksum SHA-256 sebelum diinstal di perangkat Android.
+          - Pembaruan mempertahankan data Room & DataStore pengguna selama ditandatangani dengan keystore yang sama.
+          EOF
+
+      - name: 9. Simpan Hasil Build sebagai GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-ai-${{ steps.version.outputs.tag_name }}
+          path: |
+            build_release/${{ steps.version.outputs.apk_filename }}
+            build_release/${{ steps.version.outputs.apk_filename }}.sha256
+            build_release/RELEASE_NOTES.md
+          retention-days: 30
+
+      - name: 10. Terbitkan GitHub Release & Lampirkan APK + SHA-256
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: DRIVE AI ${{ steps.version.outputs.tag_name }}
+          body_path: build_release/RELEASE_NOTES.md
+          prerelease: ${{ steps.version.outputs.is_prerelease == 'true' }}
+          draft: false
+          fail_on_unmatched_files: true
+          files: |
+            build_release/${{ steps.version.outputs.apk_filename }}
+            build_release/${{ steps.version.outputs.apk_filename }}.sha256
+
+      - name: 11. Hapus Keystore Sementara
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${{ runner.temp }}/drive-ai-upload.jks"
