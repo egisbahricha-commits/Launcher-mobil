@@ -36,11 +36,11 @@ jobs:
       - name: 1. Checkout source code
         uses: actions/checkout@v4
 
-      - name: 2. Siapkan Java 17 (Temurin)
+      - name: 2. Siapkan Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: 3. Siapkan Android SDK
         uses: android-actions/setup-android@v3
@@ -122,6 +122,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
         run: |
           ./gradlew assembleRelease \
             -PreleaseVersionName="${{ steps.version.outputs.version_name }}" \
@@ -143,25 +144,26 @@ jobs:
           echo "sha256=${SHA256_VALUE}" >> "$GITHUB_OUTPUT"
           echo "apk_bytes=${APK_BYTES}" >> "$GITHUB_OUTPUT"
 
-          cat <<EOF > build_release/RELEASE_NOTES.md
-          ## DRIVE AI ${{ steps.version.outputs.tag_name }} (${{ steps.version.outputs.channel }})
+          NOTES_TEXT="$RELEASE_NOTES_INPUT"
+          if [ -z "$NOTES_TEXT" ]; then
+            NOTES_TEXT='- Smart Car Automation V5, MONYET AI Wake Word "Hey Monyet", Smart DJ V5, Navigation Center, serta Download Center GitHub Releases dengan verifikasi SHA-256.'
+          fi
 
-          - **Nama Versi:** DRIVE AI ${{ steps.version.outputs.tag_name }}
-          - **Version Name:** ${{ steps.version.outputs.version_name }}
-          - **Version Code:** ${{ steps.version.outputs.version_code }}
-          - **Tanggal Rilis:** ${{ steps.version.outputs.release_date }}
-          - **Saluran:** ${{ steps.version.outputs.channel }}
-          - **Kompatibilitas Android:** Android 7.0+ (API 24 – API 36)
-          - **File APK:** ${{ steps.version.outputs.apk_filename }}
-          - **SHA-256:** \`${SHA256_VALUE}\`
-
-          ### Fitur Baru & Perubahan
-          ${{ inputs.release_notes != '' && inputs.release_notes || '- Smart Car Automation V5, MONYET AI Wake Word "Hey Monyet", Smart DJ V5, Navigation Center, serta Download Center GitHub Releases dengan verifikasi SHA-256.' }}
-
-          ### Catatan Keamanan & Pembaruan
-          - APK diverifikasi otomatis menggunakan checksum SHA-256 sebelum diinstal di perangkat Android.
-          - Pembaruan mempertahankan data Room & DataStore pengguna selama ditandatangani dengan keystore yang sama.
-          EOF
+          {
+            printf '## DRIVE AI %s (%s)\n\n' "${{ steps.version.outputs.tag_name }}" "${{ steps.version.outputs.channel }}"
+            printf -- '- **Nama Versi:** DRIVE AI %s\n' "${{ steps.version.outputs.tag_name }}"
+            printf -- '- **Version Name:** %s\n' "${{ steps.version.outputs.version_name }}"
+            printf -- '- **Version Code:** %s\n' "${{ steps.version.outputs.version_code }}"
+            printf -- '- **Tanggal Rilis:** %s\n' "${{ steps.version.outputs.release_date }}"
+            printf -- '- **Saluran:** %s\n' "${{ steps.version.outputs.channel }}"
+            printf -- '- **Kompatibilitas Android:** Android 7.0+ (API 24 - API 36)\n'
+            printf -- '- **File APK:** %s\n' "${{ steps.version.outputs.apk_filename }}"
+            printf -- '- **SHA-256:** `%s`\n\n' "${SHA256_VALUE}"
+            printf '### Fitur Baru & Perubahan\n%s\n\n' "${NOTES_TEXT}"
+            printf '### Catatan Keamanan & Pembaruan\n'
+            printf -- '- APK diverifikasi otomatis menggunakan checksum SHA-256 sebelum diinstal di perangkat Android.\n'
+            printf -- '- Pembaruan mempertahankan data Room & DataStore pengguna selama ditandatangani dengan keystore yang sama.\n'
+          } > build_release/RELEASE_NOTES.md
 
       - name: 9. Simpan Hasil Build sebagai GitHub Actions Artifact
         uses: actions/upload-artifact@v4
