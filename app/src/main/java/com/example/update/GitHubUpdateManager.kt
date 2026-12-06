@@ -134,7 +134,7 @@ class GitHubUpdateManager(
             }
         } catch (http: HttpException) {
             val msg = when (http.code()) {
-                404 -> "Repository $normalized atau halaman GitHub Releases tidak ditemukan (404)."
+                404 -> "Repository $normalized atau GitHub Releases tidak ditemukan (404). Jika repository masih Private, ubah visibilitas ke Public agar rilis APK dapat diakses."
                 403 -> "Batas permintaan GitHub API tercapai sementara (403). Coba lagi nanti."
                 else -> "GitHub API mengembalikan status ${http.code()}."
             }

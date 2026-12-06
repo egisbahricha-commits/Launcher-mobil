@@ -20,7 +20,7 @@ android {
     val releaseVersionName = project.findProperty("releaseVersionName")?.toString()?.takeIf { it.isNotBlank() } ?: "1.0.0"
     versionCode = releaseVersionCode
     versionName = releaseVersionName
-    val githubRepo = (System.getenv("GITHUB_REPOSITORY") ?: "").replace("\"", "")
+    val githubRepo = (System.getenv("GITHUB_REPOSITORY")?.takeIf { it.isNotBlank() } ?: "egisbahricha-commits/Launcher-mobil").replace("\"", "")
     buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"$githubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

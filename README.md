@@ -23,7 +23,7 @@
 1. **Hubungkan proyek ke repository GitHub Anda:**
    ```bash
    git init
-   git remote add origin https://github.com/USERNAME/REPOSITORY.git
+   git remote add origin https://github.com/egisbahricha-commits/Launcher-mobil.git
    git add .
    git commit -m "DRIVE AI V5 + GitHub Release Distribution"
    git push -u origin main
@@ -49,9 +49,9 @@
 ---
 
 ## Cara Mengunduh & Memasang APK
-1. Buka halaman resmi rilis repository Anda di browser atau lewat menu aplikasi:
-   `https://github.com/USERNAME/REPOSITORY/releases`
-   *(Ganti `USERNAME/REPOSITORY` dengan nama pemilik dan repository GitHub Anda, atau isi langsung di **Settings → About DRIVE AI → Updates & Downloads**.)*
+1. Buka halaman resmi rilis repository di browser atau lewat menu aplikasi:
+   `https://github.com/egisbahricha-commits/Launcher-mobil/releases`
+   *(Pastikan visibilitas repository sudah **Public** jika ingin APK dapat diunduh langsung oleh fitur **Updates & Downloads** tanpa login GitHub.)*
 2. Unduh aset `DRIVE-AI-vX.Y.Z.apk` (atau ketuk `[CHECK FOR UPDATES]` → `[DOWNLOAD LATEST APK]` di dalam aplikasi).
 3. Jika diminta oleh Android, berikan izin **Install unknown apps** untuk aplikasi DRIVE AI.
 4. Konfirmasi pemasangan melalui **Android Package Installer** resmi.
