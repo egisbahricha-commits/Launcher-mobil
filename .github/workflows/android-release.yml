@@ -94,7 +94,7 @@ jobs:
           echo "release_date=${RELEASE_DATE}" >> "$GITHUB_OUTPUT"
           echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
 
-      - name: 6. Siapkan & Verifikasi Keystore Signing dari GitHub Secrets
+      - name: 6. Siapkan Keystore Signing (Secrets Release atau Fallback Debug)
         id: keystore
         shell: bash
         env:
@@ -102,30 +102,32 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            {
-              echo "### Gagal: GitHub Secrets Signing Belum Lengkap"
-              echo "Tambahkan 3 secret berikut di **Settings -> Secrets and variables -> Actions**:"
-              echo "- \`ANDROID_KEYSTORE_BASE64\`"
-              echo "- \`ANDROID_STORE_PASSWORD\`"
-              echo "- \`ANDROID_KEY_PASSWORD\`"
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::GitHub Secrets ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, dan ANDROID_KEY_PASSWORD wajib diisi."
-            exit 1
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="${{ runner.temp }}/drive-ai-upload.jks"
+            if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 bukan string Base64 yang valid."
+              exit 1
+            fi
+            if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+              echo "::error::Keystore release tidak valid, password salah, atau alias key bukan 'upload'."
+              exit 1
+            fi
+            echo "keystore_path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
+            echo "gradle_task=assembleRelease" >> "$GITHUB_OUTPUT"
+            echo "apk_source=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "signing_label=Production Release Keystore (GitHub Secrets)" >> "$GITHUB_OUTPUT"
+          else
+            if [ ! -f "debug.keystore.base64" ]; then
+              echo "::error::Secrets signing kosong dan debug.keystore.base64 tidak ditemukan."
+              exit 1
+            fi
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
+            echo "::warning::GitHub Secrets ANDROID_KEYSTORE_BASE64 belum diisi. Membangun APK bertanda tangan Debug Keystore sementara agar tetap dapat diinstal dan diuji."
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            echo "gradle_task=assembleDebug" >> "$GITHUB_OUTPUT"
+            echo "apk_source=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "signing_label=AI Studio Debug Keystore (Tambahkan Secrets untuk Production Release)" >> "$GITHUB_OUTPUT"
           fi
-
-          KEYSTORE_FILE="${{ runner.temp }}/drive-ai-upload.jks"
-          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 bukan string Base64 yang valid."
-            exit 1
-          fi
-
-          if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
-            echo "::error::Keystore tidak valid, password salah, atau alias key bukan 'upload'."
-            exit 1
-          fi
-
-          echo "keystore_path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
 
       - name: 7. Pemeriksaan Kompilasi Kotlin & Unit Test
         run: |
@@ -133,7 +135,7 @@ jobs:
           ./gradlew compileDebugKotlin
           ./gradlew testDebugUnitTest --tests "com.example.Monyet*" --tests "com.example.ExampleUnitTest"
 
-      - name: 8. Bangun Release APK Bertanda Tangan & Hitung SHA-256
+      - name: 8. Bangun APK & Hitung SHA-256
         id: package_apk
         env:
           KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
@@ -142,14 +144,14 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
         run: |
-          ./gradlew assembleRelease \
+          ./gradlew ${{ steps.keystore.outputs.gradle_task }} \
             -PreleaseVersionName="${{ steps.version.outputs.version_name }}" \
             -PreleaseVersionCode="${{ steps.version.outputs.version_code }}"
 
           mkdir -p build_release
-          SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
+          SOURCE_APK="${{ steps.keystore.outputs.apk_source }}"
           if [ ! -f "$SOURCE_APK" ]; then
-            echo "::error::APK release tidak ditemukan di $SOURCE_APK"
+            echo "::error::APK hasil build tidak ditemukan di $SOURCE_APK"
             exit 1
           fi
 
@@ -174,6 +176,7 @@ jobs:
             printf -- '- **Version Code:** %s\n' "${{ steps.version.outputs.version_code }}"
             printf -- '- **Tanggal Rilis:** %s\n' "${{ steps.version.outputs.release_date }}"
             printf -- '- **Saluran:** %s\n' "${{ steps.version.outputs.channel }}"
+            printf -- '- **Signing:** %s\n' "${{ steps.keystore.outputs.signing_label }}"
             printf -- '- **Kompatibilitas Android:** Android 7.0+ (API 24 - API 36)\n'
             printf -- '- **File APK:** %s\n' "${{ steps.version.outputs.apk_filename }}"
             printf -- '- **SHA-256:** `%s`\n\n' "${SHA256_VALUE}"
@@ -211,4 +214,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f "${{ runner.temp }}/drive-ai-upload.jks"
+          rm -f "${{ runner.temp }}/drive-ai-upload.jks" debug.keystore

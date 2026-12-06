@@ -30,12 +30,12 @@
    ```
    *(Jika repository sudah memiliki riwayat commit, cukup tambahkan remote atau pull tanpa menimpa commit yang sudah ada.)*
 
-2. **Siapkan Signing Keystore & GitHub Actions Secrets:**
-   - Buat/gunakan upload keystore dengan alias `upload` (sesuai `signingConfigs.release` di `app/build.gradle.kts`).
-   - Encode keystore ke Base64 (`base64 -w 0 my-upload-key.jks`) lalu simpan ke **GitHub Repository → Settings → Secrets and variables → Actions**:
+2. **Signing Keystore & GitHub Actions Secrets:**
+   - Untuk APK **Production Release** (`assembleRelease`), simpan upload keystore ber-alias `upload` ke **GitHub Repository → Settings → Secrets and variables → Actions**:
      - `ANDROID_KEYSTORE_BASE64`: isi Base64 file `.jks`
      - `ANDROID_STORE_PASSWORD`: password keystore
      - `ANDROID_KEY_PASSWORD`: password key alias `upload`
+   - Jika ketiga secret belum diisi, workflow otomatis memakai `debug.keystore.base64` bawaan agar APK tetap dapat dibangun dan diuji tanpa error, sambil memberi label status signing pada Release Notes.
 
 3. **Terbitkan Release APK Otomatis:**
    - Buat tag SemVer dan push ke GitHub:
