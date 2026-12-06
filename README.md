@@ -35,7 +35,7 @@
      - `ANDROID_KEYSTORE_BASE64`: isi Base64 file `.jks`
      - `ANDROID_STORE_PASSWORD`: password keystore
      - `ANDROID_KEY_PASSWORD`: password key alias `upload`
-   - Jika ketiga secret belum diisi, workflow otomatis memakai `debug.keystore.base64` bawaan agar APK tetap dapat dibangun dan diuji tanpa error, sambil memberi label status signing pada Release Notes.
+   - Jika ketiga secret belum diisi, workflow otomatis menyiapkan `debug.keystore` sementara pada runner (dari `debug.keystore.base64` atau `keytool`) agar APK tetap dapat dibangun, diuji, dan dirilis. Untuk pembaruan OTA tanpa mismatch tanda tangan di masa depan, disarankan mengisi ketiga Secrets upload keystore di atas.
 
 3. **Terbitkan Release APK Otomatis:**
    - Buat tag SemVer dan push ke GitHub:

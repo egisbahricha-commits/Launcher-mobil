@@ -102,6 +102,25 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          ensure_debug_keystore() {
+            if [ -f "debug.keystore" ]; then
+              return 0
+            fi
+            if [ -f "debug.keystore.base64" ]; then
+              tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
+            else
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          }
+
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             KEYSTORE_FILE="${{ runner.temp }}/drive-ai-upload.jks"
             if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"; then
@@ -112,21 +131,18 @@ jobs:
               echo "::error::Keystore release tidak valid, password salah, atau alias key bukan 'upload'."
               exit 1
             fi
+            ensure_debug_keystore
             echo "keystore_path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
             echo "gradle_task=assembleRelease" >> "$GITHUB_OUTPUT"
             echo "apk_source=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
             echo "signing_label=Production Release Keystore (GitHub Secrets)" >> "$GITHUB_OUTPUT"
           else
-            if [ ! -f "debug.keystore.base64" ]; then
-              echo "::error::Secrets signing kosong dan debug.keystore.base64 tidak ditemukan."
-              exit 1
-            fi
-            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
-            echo "::warning::GitHub Secrets ANDROID_KEYSTORE_BASE64 belum diisi. Membangun APK bertanda tangan Debug Keystore sementara agar tetap dapat diinstal dan diuji."
+            ensure_debug_keystore
+            echo "::warning::GitHub Secrets signing belum diisi. Workflow menggunakan Debug Keystore sementara agar APK tetap dapat dibangun, diuji, dan dirilis. Tambahkan GitHub Secrets upload keystore agar pembaruan versi mendatang memiliki tanda tangan yang sama."
             echo "keystore_path=" >> "$GITHUB_OUTPUT"
             echo "gradle_task=assembleDebug" >> "$GITHUB_OUTPUT"
             echo "apk_source=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "signing_label=AI Studio Debug Keystore (Tambahkan Secrets untuk Production Release)" >> "$GITHUB_OUTPUT"
+            echo "signing_label=Temporary Debug Keystore (Tambahkan GitHub Secrets untuk Production Release)" >> "$GITHUB_OUTPUT"
           fi
 
       - name: 7. Pemeriksaan Kompilasi Kotlin & Unit Test
@@ -144,6 +160,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
         run: |
+          if [ -z "$KEYSTORE_PATH" ]; then
+            unset KEYSTORE_PATH STORE_PASSWORD KEY_PASSWORD
+          fi
+
           ./gradlew ${{ steps.keystore.outputs.gradle_task }} \
             -PreleaseVersionName="${{ steps.version.outputs.version_name }}" \
             -PreleaseVersionCode="${{ steps.version.outputs.version_code }}"
