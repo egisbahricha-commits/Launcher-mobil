@@ -75,13 +75,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.configureAppCheck
 import com.example.ui.DriveRoute
 import com.example.ui.MonyetViewModel
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
+import com.example.ui.CockpitUiState
 import com.example.ui.screens.AppManagerScreen
 import com.example.ui.screens.AutomationCenterScreen
 import com.example.ui.screens.CarModeScreen
@@ -91,7 +100,10 @@ import com.example.ui.screens.NavigationCenterScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoiceAssistantScreen
 import com.example.ui.theme.CockpitThemeMode
+import com.example.ui.theme.EmeraldSafe
 import com.example.ui.theme.MonyetDriveTheme
+import com.example.ui.theme.RoseAlert
+import com.example.voice.AssistantInteractionState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -217,11 +229,17 @@ fun DriveAiCockpitApp(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 CockpitBottomNavigationDock(
+                    state = state,
                     currentRoute = currentRoute,
                     isWideCockpit = isWideCockpit,
                     denseHeight = denseHeight,
-                    isWakeWordStandby = state.preferences.alwaysReadyEnabled && state.voiceStatus.isWakeWordLoopActive,
-                    onSelectRoute = { viewModel.navigateTo(it) }
+                    onSelectRoute = { viewModel.navigateTo(it) },
+                    onAdjustVolume = { delta -> viewModel.adjustMediaVolume(delta) },
+                    onRefreshWeather = { triggerLocation() },
+                    onStartVoiceMic = {
+                        triggerMic()
+                        viewModel.navigateTo(DriveRoute.VOICE_AI)
+                    }
                 )
             }
         ) { innerPadding ->
@@ -419,138 +437,324 @@ fun DriveAiCockpitApp(
 
 @Composable
 private fun CockpitBottomNavigationDock(
+    state: CockpitUiState,
     currentRoute: DriveRoute,
     isWideCockpit: Boolean,
     denseHeight: Boolean,
-    isWakeWordStandby: Boolean,
-    onSelectRoute: (DriveRoute) -> Unit
+    onSelectRoute: (DriveRoute) -> Unit,
+    onAdjustVolume: (Int) -> Unit,
+    onRefreshWeather: () -> Unit,
+    onStartVoiceMic: () -> Unit
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val surface = MaterialTheme.colorScheme.surface
+    val surfaceElevated = MaterialTheme.colorScheme.surfaceVariant
+    val outline = MaterialTheme.colorScheme.outline
+
+    val tileSize = if (denseHeight) 40.dp else 46.dp
+    val tileShape = RoundedCornerShape(if (denseHeight) 11.dp else 13.dp)
+    val isVoiceActive = state.voiceStatus.interactionState == AssistantInteractionState.LISTENING ||
+        state.voiceStatus.interactionState == AssistantInteractionState.WAKE_WORD_DETECTED
+    val isStandby = state.preferences.alwaysReadyEnabled && state.voiceStatus.isWakeWordLoopActive
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(
-                horizontal = if (isWideCockpit) 20.dp else 10.dp,
-                vertical = if (denseHeight) 3.dp else 6.dp
+                horizontal = if (isWideCockpit) 14.dp else 8.dp,
+                vertical = if (denseHeight) 4.dp else 8.dp
             ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(if (denseHeight) 18.dp else 24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)),
-            tonalElevation = 8.dp,
-            shadowElevation = 12.dp,
-            modifier = Modifier
-                .then(if (isWideCockpit) Modifier.widthIn(min = 560.dp, max = 900.dp) else Modifier.fillMaxWidth())
+            shape = RoundedCornerShape(if (denseHeight) 16.dp else 20.dp),
+            color = surface.copy(alpha = 0.96f),
+            border = BorderStroke(1.dp, outline.copy(alpha = 0.8f)),
+            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(
-                        horizontal = if (isWideCockpit) 12.dp else 8.dp,
-                        vertical = if (denseHeight) 3.dp else 6.dp
-                    ),
+                    .fillMaxWidth()
+                    .then(if (!isWideCockpit) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                    .padding(horizontal = if (denseHeight) 8.dp else 10.dp, vertical = if (denseHeight) 4.dp else 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (isWideCockpit) Arrangement.spacedBy(8.dp) else Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (denseHeight) 6.dp else 8.dp)
             ) {
-                if (isWideCockpit) {
-                    val ringColor by animateColorAsState(
-                        targetValue = if (isWakeWordStandby) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                        label = "dock_avatar_ring"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(if (denseHeight) 30.dp else 36.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, ringColor, CircleShape)
+                // 1. App Grid (App Manager)
+                DockSquareIconButton(
+                    icon = Icons.Rounded.Apps,
+                    contentDescription = "Semua Aplikasi",
+                    selected = currentRoute == DriveRoute.APPS,
+                    tileSize = tileSize,
+                    shape = tileShape,
+                    primary = primary,
+                    secondary = secondary,
+                    surfaceElevated = surfaceElevated,
+                    outline = outline,
+                    onClick = { onSelectRoute(DriveRoute.APPS) },
+                    modifier = Modifier.testTag("nav_apps")
+                )
+
+                // 2. Weather / Temperature Stepper Pill (mirrors 20° ^ v in screenshot)
+                Surface(
+                    shape = tileShape,
+                    color = surfaceElevated.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, outline.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .height(tileSize)
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onRefreshWeather)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_monyet_avatar),
-                            contentDescription = stringResource(id = R.string.cd_monyet_avatar),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                        Icon(
+                            imageVector = Icons.Rounded.Thermostat,
+                            contentDescription = "Perbarui cuaca",
+                            tint = primary,
+                            modifier = Modifier.size(16.dp)
                         )
+                        Text(
+                            text = state.weather.temperatureCelsius?.let { "${it.toInt()}°" } ?: "--°",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1
+                        )
+                        Column(verticalArrangement = Arrangement.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
 
-                DriveRoute.entries.forEach { route ->
-                    val isSelected = currentRoute == route
-                    val pillModifier = Modifier
-                        .heightIn(min = if (denseHeight) 40.dp else 48.dp)
-                        .clip(RoundedCornerShape(if (denseHeight) 12.dp else 16.dp))
-                        .minimumInteractiveComponentSize()
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.Tab,
-                            onClick = { onSelectRoute(route) }
-                        )
-                        .animateContentSize()
-                        .testTag("nav_${route.name.lowercase()}")
+                // 3. Home / Dashboard
+                DockSquareIconButton(
+                    icon = Icons.Rounded.Home,
+                    contentDescription = "Dashboard Utama",
+                    selected = currentRoute == DriveRoute.DASHBOARD,
+                    tileSize = tileSize,
+                    shape = tileShape,
+                    primary = primary,
+                    secondary = secondary,
+                    surfaceElevated = surfaceElevated,
+                    outline = outline,
+                    onClick = { onSelectRoute(DriveRoute.DASHBOARD) },
+                    modifier = Modifier.testTag("nav_dashboard")
+                )
 
-                    if (isSelected) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = pillModifier
-                                .shadow(
-                                    elevation = 10.dp,
-                                    shape = RoundedCornerShape(if (denseHeight) 12.dp else 16.dp),
-                                    ambientColor = MaterialTheme.colorScheme.primary,
-                                    spotColor = MaterialTheme.colorScheme.primary
-                                )
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.secondary
-                                        )
-                                    ),
-                                    RoundedCornerShape(if (denseHeight) 12.dp else 16.dp)
-                                )
-                                .padding(
-                                    horizontal = if (isWideCockpit) 16.dp else 12.dp,
-                                    vertical = if (denseHeight) 7.dp else 10.dp
-                                )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = routeIcon(route),
-                                    contentDescription = route.label,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = routeDockLabel(route),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                // 4. Car Mode
+                DockSquareIconButton(
+                    icon = Icons.Rounded.DirectionsCar,
+                    contentDescription = "Car Mode & Bluetooth",
+                    selected = currentRoute == DriveRoute.CAR_MODE,
+                    tileSize = tileSize,
+                    shape = tileShape,
+                    primary = primary,
+                    secondary = secondary,
+                    surfaceElevated = surfaceElevated,
+                    outline = outline,
+                    onClick = { onSelectRoute(DriveRoute.CAR_MODE) },
+                    modifier = Modifier.testTag("nav_car_mode")
+                )
+
+                // 5. Navigation Center
+                DockSquareIconButton(
+                    icon = Icons.Rounded.Navigation,
+                    contentDescription = "Pusat Navigasi",
+                    selected = currentRoute == DriveRoute.NAVIGATION_CENTER,
+                    tileSize = tileSize,
+                    shape = tileShape,
+                    primary = primary,
+                    secondary = secondary,
+                    surfaceElevated = surfaceElevated,
+                    outline = outline,
+                    onClick = { onSelectRoute(DriveRoute.NAVIGATION_CENTER) },
+                    modifier = Modifier.testTag("nav_navigation_center")
+                )
+
+                // 6. Automation Center
+                DockSquareIconButton(
+                    icon = Icons.Rounded.AutoAwesome,
+                    contentDescription = "Smart Car Automation",
+                    selected = currentRoute == DriveRoute.AUTOMATION_CENTER,
+                    tileSize = tileSize,
+                    shape = tileShape,
+                    primary = primary,
+                    secondary = secondary,
+                    surfaceElevated = surfaceElevated,
+                    outline = outline,
+                    onClick = { onSelectRoute(DriveRoute.AUTOMATION_CENTER) },
+                    modifier = Modifier.testTag("nav_automation_center")
+                )
+
+                // 7. Music Center
+                DockSquareIconButton(
+                    icon = Icons.Rounded.MusicNote,
+                    contentDescription = "Music Center & Smart DJ",
+                    selected = currentRoute == DriveRoute.MUSIC_CENTER,
+                    tileSize = tileSize,
+                    shape = tileShape,
+                    primary = primary,
+                    secondary = secondary,
+                    surfaceElevated = surfaceElevated,
+                    outline = outline,
+                    onClick = { onSelectRoute(DriveRoute.MUSIC_CENTER) },
+                    modifier = Modifier.testTag("nav_music_center")
+                )
+
+                // 8. Media Volume Stepper Pill (mirrors Volume ^ v in screenshot)
+                Surface(
+                    shape = tileShape,
+                    color = surfaceElevated.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, outline.copy(alpha = 0.65f)),
+                    modifier = Modifier.height(tileSize)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = "Volume ${state.currentMediaVolumePercent}%",
+                            tint = primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${state.currentMediaVolumePercent}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1
+                        )
+                        Column(verticalArrangement = Arrangement.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "Tambah volume",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { onAdjustVolume(10) }
+                                    .testTag("volume_up_button")
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Kurangi volume",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { onAdjustVolume(-10) }
+                                    .testTag("volume_down_button")
+                            )
                         }
-                    } else {
+                    }
+                }
+
+                // 9. Settings
+                DockSquareIconButton(
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "Pengaturan",
+                    selected = currentRoute == DriveRoute.SETTINGS,
+                    tileSize = tileSize,
+                    shape = tileShape,
+                    primary = primary,
+                    secondary = secondary,
+                    surfaceElevated = surfaceElevated,
+                    outline = outline,
+                    onClick = { onSelectRoute(DriveRoute.SETTINGS) },
+                    modifier = Modifier.testTag("nav_settings")
+                )
+
+                // 10. Right Wide Search / "Hey Monyet" Capsule with Mic Button
+                val searchBorder = when {
+                    isVoiceActive -> RoseAlert
+                    currentRoute == DriveRoute.VOICE_AI -> primary
+                    isStandby -> EmeraldSafe.copy(alpha = 0.7f)
+                    else -> outline.copy(alpha = 0.75f)
+                }
+                val searchText = when (state.voiceStatus.interactionState) {
+                    AssistantInteractionState.WAKE_WORD_DETECTED -> "\"Hey Monyet\" terdeteksi..."
+                    AssistantInteractionState.LISTENING -> "Mendengarkan perintah..."
+                    AssistantInteractionState.PROCESSING -> "Memahami perintah..."
+                    AssistantInteractionState.EXECUTING -> "Menjalankan..."
+                    AssistantInteractionState.SPEAKING -> "MONYET AI berbicara..."
+                    AssistantInteractionState.STANDBY -> "Cari atau ucapkan \"Hey Monyet\""
+                    else -> "Cari atau ucapkan \"Hey Monyet\""
+                }
+                Surface(
+                    shape = tileShape,
+                    color = surfaceElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, searchBorder),
+                    modifier = Modifier
+                        .then(if (isWideCockpit) Modifier.weight(1f) else Modifier.width(210.dp))
+                        .height(tileSize)
+                        .minimumInteractiveComponentSize()
+                        .clickable { onSelectRoute(DriveRoute.VOICE_AI) }
+                        .testTag("nav_voice_ai")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Cari atau buka asisten",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = searchText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isVoiceActive) RoseAlert else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = pillModifier
-                                .background(Color.Transparent, RoundedCornerShape(16.dp))
-                                .padding(horizontal = if (isWideCockpit) 14.dp else 8.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = routeIcon(route),
-                                    contentDescription = route.label,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isVoiceActive -> RoseAlert.copy(alpha = 0.24f)
+                                        isStandby -> EmeraldSafe.copy(alpha = 0.22f)
+                                        else -> primary.copy(alpha = 0.2f)
+                                    }
                                 )
-                            }
+                                .clickable(onClick = onStartVoiceMic)
+                                .testTag("dashboard_mic_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = stringResource(id = R.string.cd_mic_button),
+                                tint = when {
+                                    isVoiceActive -> RoseAlert
+                                    isStandby -> EmeraldSafe
+                                    else -> primary
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -559,24 +763,57 @@ private fun CockpitBottomNavigationDock(
     }
 }
 
-private fun routeDockLabel(route: DriveRoute): String = when (route) {
-    DriveRoute.DASHBOARD -> "Home"
-    DriveRoute.NAVIGATION_CENTER -> "Navigasi"
-    DriveRoute.MUSIC_CENTER -> "Musik"
-    DriveRoute.VOICE_AI -> "Hey Monyet"
-    DriveRoute.AUTOMATION_CENTER -> "Otomasi"
-    DriveRoute.CAR_MODE -> "Car"
-    DriveRoute.APPS -> "Apps"
-    DriveRoute.SETTINGS -> "Setelan"
-}
-
-private fun routeIcon(route: DriveRoute): ImageVector = when (route) {
-    DriveRoute.DASHBOARD -> Icons.Rounded.Home
-    DriveRoute.NAVIGATION_CENTER -> Icons.Rounded.Navigation
-    DriveRoute.MUSIC_CENTER -> Icons.Rounded.MusicNote
-    DriveRoute.VOICE_AI -> Icons.Rounded.Mic
-    DriveRoute.AUTOMATION_CENTER -> Icons.Rounded.AutoAwesome
-    DriveRoute.CAR_MODE -> Icons.Rounded.DirectionsCar
-    DriveRoute.APPS -> Icons.Rounded.Apps
-    DriveRoute.SETTINGS -> Icons.Rounded.Settings
+@Composable
+private fun DockSquareIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    selected: Boolean,
+    tileSize: androidx.compose.ui.unit.Dp,
+    shape: RoundedCornerShape,
+    primary: Color,
+    secondary: Color,
+    surfaceElevated: Color,
+    outline: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(tileSize)
+            .minimumInteractiveComponentSize()
+            .then(
+                if (selected) {
+                    Modifier.shadow(
+                        elevation = 8.dp,
+                        shape = shape,
+                        ambientColor = primary,
+                        spotColor = primary
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
+            .background(
+                if (selected) {
+                    Brush.linearGradient(colors = listOf(primary, secondary))
+                } else {
+                    Brush.linearGradient(colors = listOf(surfaceElevated.copy(alpha = 0.85f), surfaceElevated.copy(alpha = 0.85f)))
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) primary else outline.copy(alpha = 0.65f),
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(21.dp)
+        )
+    }
 }

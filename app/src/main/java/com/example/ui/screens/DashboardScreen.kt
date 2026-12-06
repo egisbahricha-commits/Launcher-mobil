@@ -78,12 +78,12 @@ fun DashboardScreen(
             val denseHeight = maxHeight < 520.dp
 
             if (isLandscapeCockpit) {
-                // Zero-Scroll 3-Column Violet Obsidian Automotive Cockpit matching reference layout
+                // Zero-Scroll 3-Column Automotive Cockpit matching reference layout with original colors
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            horizontal = if (denseHeight) 10.dp else 12.dp,
+                            horizontal = if (denseHeight) 10.dp else 14.dp,
                             vertical = if (denseHeight) 4.dp else 8.dp
                         ),
                     verticalArrangement = Arrangement.spacedBy(if (denseHeight) 6.dp else 10.dp)
@@ -105,25 +105,15 @@ fun DashboardScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(if (denseHeight) 8.dp else 10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (denseHeight) 8.dp else 12.dp)
                     ) {
-                        // Left Column: Weather + Music Player + Audio & AI Controls
+                        // Left Column: Music Player (Top) + 3x3 POI & Parking Matrix (Bottom)
                         Column(
                             modifier = Modifier
-                                .weight(0.96f)
+                                .weight(0.98f)
                                 .fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(if (denseHeight) 6.dp else 10.dp)
                         ) {
-                            WeatherTelemetryCard(
-                                weatherCondition = state.weather.condition,
-                                tempCelsius = state.weather.temperatureCelsius,
-                                locationName = state.weather.locationName,
-                                isFromCache = state.weather.isFromCache,
-                                timePeriodLabel = rec?.timePeriod?.indonesianLabel ?: "Drive",
-                                compactMode = denseHeight,
-                                onRefresh = onRefreshWeather,
-                                modifier = Modifier.weight(0.22f)
-                            )
                             BentoNowPlayingHeroCard(
                                 state = state,
                                 compactInline = false,
@@ -132,25 +122,33 @@ fun DashboardScreen(
                                 onNextTrack = onNextTrack,
                                 onPrevTrack = onPrevTrack,
                                 onOpenMusicCenter = { onNavigate(DriveRoute.MUSIC_CENTER) },
-                                modifier = Modifier.weight(0.38f)
+                                modifier = Modifier.weight(0.32f)
                             )
-                            AudioVolumeDialCard(
-                                volumePercent = state.currentMediaVolumePercent,
-                                autoDjEnabled = state.preferences.autoMusicEnabled,
-                                alwaysReadyActive = state.preferences.alwaysReadyEnabled && state.voiceStatus.isWakeWordLoopActive,
-                                drivingMotionLock = state.drivingMotionLock,
-                                compactMode = false,
+                            QuickPoiTileGrid(
+                                isParkingMode = state.smartDashboard.activeMode == com.example.automation.SmartCarMode.PARKING_MODE,
                                 denseHeight = denseHeight,
-                                onAdjustVolume = onAdjustVolume,
-                                onSetVolume = onSetVolume,
-                                onToggleAutoMusic = onToggleAutoMusic,
-                                onOpenVoiceScreen = { onNavigate(DriveRoute.VOICE_AI) },
-                                onToggleDrivingMotionLock = onToggleDrivingMotionLock,
-                                modifier = Modifier.weight(0.40f)
+                                onLaunchPoiNavigation = onLaunchPoiNavigation,
+                                onToggleParkingMode = onToggleParkingMode,
+                                modifier = Modifier.weight(0.68f)
                             )
                         }
 
-                        // Center Column: Hero EV Cockpit Showcase + 4 Mood/DJ Modes + Battery/Telemetry + Mode Strip
+                        // Center Column: Tall Live Navigation Map Card
+                        NavigationHubCard(
+                            state = state,
+                            navAppLabel = state.preferences.defaultNavigationLabel,
+                            compactStripOnly = false,
+                            denseHeight = denseHeight,
+                            onOpenNavigation = onOpenNavigation,
+                            onOpenNavigationCenter = { onNavigate(DriveRoute.NAVIGATION_CENTER) },
+                            onRefreshWeather = onRefreshWeather,
+                            onStartVoiceMic = onStartVoiceMic,
+                            modifier = Modifier
+                                .weight(1.02f)
+                                .fillMaxHeight()
+                        )
+
+                        // Right Column: Tall Car & Smart Drive Showcase Card
                         SmartDjVehicleHeroCard(
                             state = state,
                             rec = rec,
@@ -160,40 +158,14 @@ fun DashboardScreen(
                             onSelectMood = onSelectMood,
                             onOpenVoice = { onNavigate(DriveRoute.VOICE_AI) },
                             onOpenCarMode = { onNavigate(DriveRoute.CAR_MODE) },
+                            onToggleAutoMusic = onToggleAutoMusic,
+                            onToggleParkingMode = onToggleParkingMode,
+                            onCycleTheme = onCycleTheme,
                             onToggleDrivingMotionLock = onToggleDrivingMotionLock,
                             modifier = Modifier
                                 .weight(1.02f)
                                 .fillMaxHeight()
                         )
-
-                        // Right Column: Stylized Route Map + 2x3 Quick Menu Grid
-                        Column(
-                            modifier = Modifier
-                                .weight(1.08f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(if (denseHeight) 6.dp else 10.dp)
-                        ) {
-                            NavigationHubCard(
-                                navAppLabel = state.preferences.defaultNavigationLabel,
-                                compactStripOnly = false,
-                                denseHeight = denseHeight,
-                                onOpenNavigation = onOpenNavigation,
-                                onStartVoiceMic = onStartVoiceMic,
-                                modifier = Modifier.weight(0.50f)
-                            )
-                            QuickCockpitMenuGrid(
-                                state = state,
-                                rec = rec,
-                                denseHeight = denseHeight,
-                                onRefreshWeather = onRefreshWeather,
-                                onPlaySmartDj = onPlayRecommended,
-                                onOpenCarMode = { onNavigate(DriveRoute.CAR_MODE) },
-                                onStartVoiceMic = onStartVoiceMic,
-                                onOpenNavigation = { onNavigate(DriveRoute.NAVIGATION_CENTER) },
-                                onOpenAllApps = { onNavigate(DriveRoute.AUTOMATION_CENTER) },
-                                modifier = Modifier.weight(0.50f)
-                            )
-                        }
                     }
                 }
             } else {
@@ -216,37 +188,6 @@ fun DashboardScreen(
                         onToggleAiEnabled = onToggleAiEnabled
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .weight(0.14f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        WeatherTelemetryCard(
-                            weatherCondition = state.weather.condition,
-                            tempCelsius = state.weather.temperatureCelsius,
-                            locationName = state.weather.locationName,
-                            isFromCache = state.weather.isFromCache,
-                            timePeriodLabel = rec?.timePeriod?.indonesianLabel ?: "Drive",
-                            compactMode = true,
-                            onRefresh = onRefreshWeather,
-                            modifier = Modifier.weight(1.05f).fillMaxHeight()
-                        )
-                        AudioVolumeDialCard(
-                            volumePercent = state.currentMediaVolumePercent,
-                            autoDjEnabled = state.preferences.autoMusicEnabled,
-                            alwaysReadyActive = state.preferences.alwaysReadyEnabled && state.voiceStatus.isWakeWordLoopActive,
-                            drivingMotionLock = state.drivingMotionLock,
-                            compactMode = true,
-                            onAdjustVolume = onAdjustVolume,
-                            onSetVolume = onSetVolume,
-                            onToggleAutoMusic = onToggleAutoMusic,
-                            onOpenVoiceScreen = { onNavigate(DriveRoute.VOICE_AI) },
-                            onToggleDrivingMotionLock = onToggleDrivingMotionLock,
-                            modifier = Modifier.weight(0.95f).fillMaxHeight()
-                        )
-                    }
-
                     BentoNowPlayingHeroCard(
                         state = state,
                         compactInline = true,
@@ -254,6 +195,17 @@ fun DashboardScreen(
                         onNextTrack = onNextTrack,
                         onPrevTrack = onPrevTrack,
                         onOpenMusicCenter = { onNavigate(DriveRoute.MUSIC_CENTER) },
+                        modifier = Modifier.weight(0.14f)
+                    )
+
+                    NavigationHubCard(
+                        state = state,
+                        navAppLabel = state.preferences.defaultNavigationLabel,
+                        compactStripOnly = true,
+                        onOpenNavigation = onOpenNavigation,
+                        onOpenNavigationCenter = { onNavigate(DriveRoute.NAVIGATION_CENTER) },
+                        onRefreshWeather = onRefreshWeather,
+                        onStartVoiceMic = onStartVoiceMic,
                         modifier = Modifier.weight(0.14f)
                     )
 
@@ -265,28 +217,19 @@ fun DashboardScreen(
                         onSelectMood = onSelectMood,
                         onOpenVoice = { onNavigate(DriveRoute.VOICE_AI) },
                         onOpenCarMode = { onNavigate(DriveRoute.CAR_MODE) },
+                        onToggleAutoMusic = onToggleAutoMusic,
+                        onToggleParkingMode = onToggleParkingMode,
+                        onCycleTheme = onCycleTheme,
                         onToggleDrivingMotionLock = onToggleDrivingMotionLock,
-                        modifier = Modifier.weight(0.32f)
+                        modifier = Modifier.weight(0.34f)
                     )
 
-                    NavigationHubCard(
-                        navAppLabel = state.preferences.defaultNavigationLabel,
-                        compactStripOnly = true,
-                        onOpenNavigation = onOpenNavigation,
-                        onStartVoiceMic = onStartVoiceMic,
-                        modifier = Modifier.weight(0.13f)
-                    )
-
-                    QuickCockpitMenuGrid(
-                        state = state,
-                        rec = rec,
-                        onRefreshWeather = onRefreshWeather,
-                        onPlaySmartDj = onPlayRecommended,
-                        onOpenCarMode = { onNavigate(DriveRoute.CAR_MODE) },
-                        onStartVoiceMic = onStartVoiceMic,
-                        onOpenNavigation = { onNavigate(DriveRoute.NAVIGATION_CENTER) },
-                        onOpenAllApps = { onNavigate(DriveRoute.AUTOMATION_CENTER) },
-                        modifier = Modifier.weight(0.27f)
+                    QuickPoiTileGrid(
+                        isParkingMode = state.smartDashboard.activeMode == com.example.automation.SmartCarMode.PARKING_MODE,
+                        denseHeight = true,
+                        onLaunchPoiNavigation = onLaunchPoiNavigation,
+                        onToggleParkingMode = onToggleParkingMode,
+                        modifier = Modifier.weight(0.38f)
                     )
                 }
             }
