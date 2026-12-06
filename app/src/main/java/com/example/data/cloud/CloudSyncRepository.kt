@@ -2,7 +2,6 @@ package com.example.data.cloud
 
 import android.content.Context
 import androidx.annotation.Keep
-import com.example.R
 import com.example.data.local.GenrePreferencesEntity
 import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.MusicPreferencesEntity
@@ -86,10 +85,29 @@ class CloudSyncRepository(
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        resolveFirestore(context.applicationContext)
     )
+
+    companion object {
+        @Suppress("DiscouragedApi")
+        private fun resolveFirestore(appContext: Context): FirebaseFirestore {
+            val resId = appContext.resources.getIdentifier(
+                "firestore_database_id",
+                "string",
+                appContext.packageName
+            )
+            val dbId = if (resId != 0) {
+                runCatching { appContext.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            return if (dbId != null) {
+                FirebaseFirestore.getInstance(dbId)
+            } else {
+                FirebaseFirestore.getInstance()
+            }
+        }
+    }
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid

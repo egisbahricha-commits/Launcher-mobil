@@ -2,6 +2,8 @@ name: DRIVE AI Android Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*.*.*'
   workflow_dispatch:
@@ -56,13 +58,16 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             RAW_VER="${{ inputs.version_name }}"
             CHANNEL="${{ inputs.channel }}"
-          else
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RAW_VER="${GITHUB_REF_NAME}"
             if [[ "$RAW_VER" == *"-beta"* || "$RAW_VER" == *"-alpha"* || "$RAW_VER" == *"-rc"* ]]; then
               CHANNEL="BETA"
             else
               CHANNEL="STABLE"
             fi
+          else
+            RAW_VER="1.0.0-ci.${GITHUB_RUN_NUMBER}"
+            CHANNEL="BETA"
           fi
 
           CLEAN_VER="${RAW_VER#v}"
@@ -101,7 +106,24 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
+          if [ ! -f ".env.example" ]; then
+            touch .env.example
+          fi
+
+          if [ ! -f "app/google-services.json" ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 --decode > app/google-services.json
+              echo "generated_google_services=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "generated_google_services=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::app/google-services.json tidak ada di repository. Build APK tetap berjalan normal; fitur cloud Firebase memerlukan app/google-services.json atau secret GOOGLE_SERVICES_JSON_BASE64."
+            fi
+          else
+            echo "generated_google_services=false" >> "$GITHUB_OUTPUT"
+          fi
+
           ensure_debug_keystore() {
             if [ -f "debug.keystore" ]; then
               return 0
@@ -217,7 +239,7 @@ jobs:
           retention-days: 30
 
       - name: 10. Terbitkan GitHub Release & Lampirkan APK + SHA-256
-        if: success()
+        if: success() && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag_name }}
@@ -230,8 +252,11 @@ jobs:
             build_release/${{ steps.version.outputs.apk_filename }}
             build_release/${{ steps.version.outputs.apk_filename }}.sha256
 
-      - name: 11. Hapus Keystore Sementara
+      - name: 11. Hapus Keystore & Konfigurasi Sementara
         if: always()
         shell: bash
         run: |
           rm -f "${{ runner.temp }}/drive-ai-upload.jks" debug.keystore
+          if [ "${{ steps.keystore.outputs.generated_google_services }}" = "true" ]; then
+            rm -f app/google-services.json
+          fi

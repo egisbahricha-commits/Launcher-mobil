@@ -168,8 +168,10 @@ private fun SignedInCloudSyncContent(
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val dbId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(dbId)
+                @Suppress("DiscouragedApi")
+                val dbResId = app.resources.getIdentifier("firestore_database_id", "string", app.packageName)
+                val dbId = if (dbResId != 0) app.getString(dbResId).takeIf { it.isNotBlank() } else null
+                val db = if (dbId != null) FirebaseFirestore.getInstance(dbId) else FirebaseFirestore.getInstance()
                 CloudSyncViewModel(CloudSyncRepository(db), currentUserId)
             }
         }
