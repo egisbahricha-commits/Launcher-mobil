@@ -38,12 +38,8 @@
    - Jika ketiga secret belum diisi, workflow otomatis menyiapkan `debug.keystore` sementara pada runner (dari `debug.keystore.base64` atau `keytool`) agar APK tetap dapat dibangun, diuji, dan dirilis. Untuk pembaruan OTA tanpa mismatch tanda tangan di masa depan, disarankan mengisi ketiga Secrets upload keystore di atas.
 
 3. **Terbitkan Release APK Otomatis:**
-   - Buat tag SemVer dan push ke GitHub:
-     ```bash
-     git tag v1.0.0
-     git push origin v1.0.0
-     ```
-   - Atau jalankan manual melalui tab **Actions → DRIVE AI Android Release → Run workflow** (pilih versi & saluran `STABLE` atau `BETA`).
+   - Setiap **push ke branch `main`** yang lolos pemeriksaan dan pengujian otomatis menerbitkan GitHub Release `v1.0.<nomor-run>` (`DRIVE-AI-v1.0.<nomor-run>.apk`) secara langsung.
+   - Untuk versi khusus, buat tag SemVer dan push ke GitHub (`git tag v1.1.0 && git push origin v1.1.0`) atau jalankan manual melalui tab **Actions → DRIVE AI Android Release → Run workflow** (pilih versi & saluran `STABLE` atau `BETA`).
    - Workflow `.github/workflows/android-release.yml` akan menjalankan compile check, unit test, build `DRIVE-AI-vX.Y.Z.apk`, menghasilkan file `.sha256`, mengunggah artifact, dan menerbitkan halaman GitHub Release **hanya jika semua langkah berhasil**.
 
 ---
